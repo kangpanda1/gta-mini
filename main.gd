@@ -32,6 +32,7 @@ var game_over: bool = false
 var restarting: bool = false
 var play_t: float = 0.0
 var dbg_done: bool = false
+var build_flags: String = ""
 
 var hp_bar: ProgressBar
 var wanted_label: Label
@@ -40,6 +41,7 @@ var center_label: Label
 var center_tween: Tween
 var over_root: Control
 var over_stats: Label
+var dbg_label: Label
 var sfx_players: Array = []
 var sfx_thud: AudioStreamWAV
 var sfx_crash: AudioStreamWAV
@@ -254,6 +256,8 @@ func random_sidewalk_pos() -> Vector3:
 func _build_camera() -> void:
 	cam = Camera3D.new()
 	cam.fov = 65.0
+	cam.near = 0.2
+	cam.far = 600.0
 	cam.position = Vector3(0.0, 8.0, 12.0)
 	add_child(cam)
 	cam.make_current()
@@ -274,6 +278,7 @@ func _build_environment() -> void:
 	world_env.environment = e
 	add_child(world_env)
 
+	build_flags += "environment "
 
 func _build_city() -> void:
 	var ground := MeshInstance3D.new()
@@ -324,6 +329,7 @@ func _build_city() -> void:
 				b.add_child(cs)
 				add_child(b)
 
+	build_flags += "city "
 
 func _build_player() -> void:
 	player = PlayerScript.new()
@@ -331,6 +337,7 @@ func _build_player() -> void:
 	player.position = Vector3(road_center(3), 0.4, road_center(3))
 	add_child(player)
 
+	build_flags += "player "
 
 func _spawn_cars() -> void:
 	for i in 10:
@@ -351,6 +358,7 @@ func _spawn_cars() -> void:
 		add_child(car)
 		cars.append(car)
 
+	build_flags += "cars "
 
 func _spawn_peds() -> void:
 	for i in 14:
@@ -360,6 +368,7 @@ func _spawn_peds() -> void:
 		add_child(ped)
 		peds.append(ped)
 
+	build_flags += "peds "
 
 func _spawn_cop() -> void:
 	var cop := CopScript.new()
@@ -385,6 +394,7 @@ func _build_audio() -> void:
 	sfx_siren_a = _synth_tone(720.0, 0.4, "sine", 4.0)
 	sfx_siren_b = _synth_tone(960.0, 0.4, "sine", 4.0)
 
+	build_flags += "audio "
 
 func _play_sfx(stream: AudioStreamWAV, db: float, pitch: float) -> void:
 	var chosen: AudioStreamPlayer = null
@@ -432,6 +442,9 @@ func _build_hud() -> void:
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	canvas.add_child(center_label)
+	dbg_label = _make_label("", 14, Color(0.4, 1.0, 0.4))
+	dbg_label.position = Vector2(24, 50)
+	canvas.add_child(dbg_label)
 	touch_ctrl = preload("res://touch_controls.gd").new()
 	touch_ctrl.main = self
 	canvas.add_child(touch_ctrl)
@@ -465,6 +478,7 @@ func _build_hud() -> void:
 	over_root.add_child(vbox)
 	canvas.add_child(over_root)
 
+	build_flags += "hud "
 
 func _show_center(text: String) -> void:
 	center_label.text = text
@@ -482,6 +496,13 @@ func _update_labels() -> void:
 	wanted_label.text = "POLISI: %d" % wanted
 	score_label.text = "Skor: %d" % score
 	hp_bar.value = player.hp
+	var objs := get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_OBJECTS_IN_FRAME)
+	var bpos := "none"
+	for m in get_children():
+		if m is StaticBody3D:
+			bpos = str(m.global_position.snapped(Vector3(1, 1, 1)))
+			break
+	dbg_label.text = "flags:%s | objs_in_frame:%d | cam:%s | bld0:%s" % [build_flags, objs, str(cam.global_position.snapped(Vector3(1, 1, 1))), bpos]
 
 
 func _make_label(text: String, size: int, color: Color) -> Label:
