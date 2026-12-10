@@ -271,7 +271,7 @@ func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.08, 0.1, 0.14)
+	e.background_color = Color(0.5, 0.62, 0.75)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.72, 0.76, 0.8)
 	e.ambient_light_energy = 0.75
@@ -288,6 +288,15 @@ func _build_city() -> void:
 	ground.position.y = -0.2
 	ground.material_override = _mat(Color(0.2, 0.21, 0.23))
 	add_child(ground)
+	# lantai collision: tanpa ini semua jatuh tembus dunia
+	var floor_body := StaticBody3D.new()
+	var fshape := CollisionShape3D.new()
+	var fbox := BoxShape3D.new()
+	fbox.size = Vector3(CELL * float(N) + 60.0, 1.0, CELL * float(N) + 60.0)
+	fshape.shape = fbox
+	fshape.position = Vector3(0.0, -0.5, 0.0)
+	floor_body.add_child(fshape)
+	add_child(floor_body)
 	var palette: Array[Color] = [
 		Color(0.62, 0.56, 0.5), Color(0.55, 0.58, 0.63), Color(0.68, 0.6, 0.52),
 		Color(0.5, 0.56, 0.52), Color(0.72, 0.64, 0.55), Color(0.58, 0.5, 0.48)
