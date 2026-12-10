@@ -1,6 +1,9 @@
 extends Control
 ## Virtual controller Kota Kecil: joystick kiri, MASUK mobil + PUKUL kanan.
-## Selalu tampil; di HP lewat sentuhan, di desktop juga bisa pakai mouse.
+## Tahan banting soal index sentuhan: di web mobile, engine bisa kirim index
+## yang tidak konsisten per jari (bug iOS web), jadi peran ditentukan dari
+## zona layar dan semua kontrol dilepas saat jumlah jari aktif balik ke nol.
+## Di desktop tetap bisa pakai mouse (klik-tahan sisi kiri = joystick).
 
 const JOY_R: float = 90.0
 const MASUK_R: float = 62.0
@@ -13,10 +16,11 @@ var pukul_held: bool = false
 var masuk_edge: bool = false
 var using_touch: bool = false
 
+var _joy_active: bool = false
 var _joy_idx: int = -1
 var _joy_origin: Vector2 = Vector2.ZERO
 var _pukul_idx: int = -1
-var _masuk_idx: int = -1
+var _fingers: int = 0
 
 
 func _ready() -> void:
@@ -34,39 +38,47 @@ func _pukul_center() -> Vector2:
 	return Vector2(size.x - 130.0, size.y - 130.0)
 
 
-func _release(idx: int) -> void:
-	if idx == _joy_idx:
-		_joy_idx = -1
-		move_vec = Vector2.ZERO
-	elif idx == _pukul_idx:
-		_pukul_idx = -1
-		pukul_held = false
-	elif idx == _masuk_idx:
-		_masuk_idx = -1
+func _in_joy_zone(p: Vector2) -> bool:
+	return p.x < size.x * 0.5 and p.y > 110.0
 
 
-func _release_everything() -> void:
+func _release_all() -> void:
+	_joy_active = false
 	_joy_idx = -1
 	move_vec = Vector2.ZERO
-	_pukul_idx = -1
 	pukul_held = false
-	_masuk_idx = -1
+	_pukul_idx = -1
 	queue_redraw()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		_release_everything()
+		_fingers = 0
+		_release_all()
+
+
+func _update_drag(p: Vector2) -> void:
+	if not _joy_active:
+		return
+	var v := p - _joy_origin
+	if v.length() > JOY_R:
+		v = v.normalized() * JOY_R
+	move_vec = v / JOY_R
+	queue_redraw()
+
+
+func _is_emulated(ev: InputEvent) -> bool:
+	return ev.device == InputEvent.DEVICE_ID_EMULATION
 
 
 func _press(p: Vector2, idx: int) -> void:
 	if p.distance_to(_masuk_center()) <= MASUK_R + 14.0:
-		_masuk_idx = idx
 		masuk_edge = true
 	elif p.distance_to(_pukul_center()) <= PUKUL_R + 16.0:
-		_pukul_idx = idx
 		pukul_held = true
-	elif p.x < size.x * 0.5 and p.y > 110.0:
+		_pukul_idx = idx
+	elif _in_joy_zone(p) and not _joy_active:
+		_joy_active = true
 		_joy_idx = idx
 		_joy_origin = p
 		move_vec = Vector2.ZERO
@@ -78,42 +90,45 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
-		if main != null and main.game_over:
-			if t.pressed:
-				main._restart()
-			return
 		if t.pressed:
-			_press(t.position, t.index)
+			_fingers += 1
+			if main != null and main.game_over:
+				main._restart()
+			else:
+				_press(t.position, t.index)
 		else:
-			_release(t.index)
-			queue_redraw()
+			_fingers = maxi(0, _fingers - 1)
+			if _fingers == 0:
+				_release_all()
+			elif t.index == _joy_idx:
+				_joy_active = false
+				_joy_idx = -1
+				move_vec = Vector2.ZERO
+				queue_redraw()
+			elif t.index == _pukul_idx:
+				pukul_held = false
+				_pukul_idx = -1
+				queue_redraw()
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if _joy_active and (sd.index == _joy_idx or sd.position.x < size.x * 0.5):
+			_update_drag(sd.position)
 	elif event is InputEventMouseButton:
 		var b := event as InputEventMouseButton
 		if b.button_index != MOUSE_BUTTON_LEFT:
 			return
+		if _is_emulated(b) and _fingers > 0:
+			return  # jalur sentuhan asli yang lagi pegang kendali
 		if b.pressed:
 			if main != null and main.game_over:
 				return
 			_press(b.position, MOUSE_IDX)
 		else:
-			_release(MOUSE_IDX)
-			queue_redraw()
+			_release_all()
 	elif event is InputEventMouseMotion:
 		var d := event as InputEventMouseMotion
-		if _joy_idx == MOUSE_IDX:
-			var v := d.position - _joy_origin
-			if v.length() > JOY_R:
-				v = v.normalized() * JOY_R
-			move_vec = v / JOY_R
-			queue_redraw()
-	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.index == _joy_idx:
-			var v2 := sd.position - _joy_origin
-			if v2.length() > JOY_R:
-				v2 = v2.normalized() * JOY_R
-			move_vec = v2 / JOY_R
-			queue_redraw()
+		if _joy_active and (_joy_idx == MOUSE_IDX or _is_emulated(d)):
+			_update_drag(d.position)
 
 
 func _draw() -> void:
@@ -121,7 +136,7 @@ func _draw() -> void:
 		return
 	var f := ThemeDB.fallback_font
 	# joystick
-	var base := _joy_origin if _joy_idx >= 0 else Vector2(160.0, size.y - 170.0)
+	var base := _joy_origin if _joy_active else Vector2(160.0, size.y - 170.0)
 	draw_circle(base, JOY_R, Color(1.0, 1.0, 1.0, 0.06))
 	draw_arc(base, JOY_R, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.4), 2.0)
 	draw_circle(base + move_vec * JOY_R, 34.0, Color(1.0, 1.0, 1.0, 0.3))
