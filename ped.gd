@@ -71,7 +71,10 @@ func _physics_process(delta: float) -> void:
 	velocity.y = -4.0
 	move_and_slide()
 	if get_slide_collision_count() > 0:
-		dir = -dir
+		var old := dir
+		_pick_dir()
+		if dir == old:
+			dir = -old
 	var p := global_position
 	if absf(p.x) > main.HALF - 2.0 or absf(p.z) > main.HALF - 2.0:
 		dir = -dir
@@ -88,7 +91,7 @@ func knock() -> void:
 	body_root.position.y = 0.2
 
 
-func knock_by_car() -> void:
+func knock_by_car(by_player: bool = true) -> void:
 	if knocked:
 		return
 	knocked = true

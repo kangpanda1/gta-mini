@@ -16,6 +16,7 @@ const CopScript := preload("res://cop.gd")
 var player: CharacterBody3D
 var cam: Camera3D
 var cam_yaw: float = 0.0
+var cam_pitch: float = 0.62
 var touch_ctrl: Control = null
 var in_car: CharacterBody3D = null
 var cars: Array = []
@@ -55,8 +56,10 @@ func _ready() -> void:
 	_build_player()
 	_spawn_cars()
 	_spawn_peds()
+	_spawn_cop(true)
+	_spawn_cop(true)
 	_build_hud()
-	_show_center("Selamat datang di Kota Kecil!")
+	_show_center("Joystick kiri: jalan. Geser sisi kanan layar: kamera")
 
 
 func _process(delta: float) -> void:
@@ -110,6 +113,7 @@ func _toggle_car() -> void:
 		return
 	in_car = best
 	in_car.occupied = true
+	in_car.ai = false
 	in_car.set_physics_process(true)
 	player.active = false
 	player.visible = false
@@ -143,22 +147,31 @@ func _update_camera(delta: float) -> void:
 		cam_yaw += 2.2 * delta
 	if Input.is_key_pressed(KEY_E):
 		cam_yaw -= 2.2 * delta
+	if touch_ctrl != null:
+		var cvv: Vector2 = touch_ctrl.cam_vec
+		if cvv.length() > 0.12:
+			cam_yaw -= cvv.x * 2.8 * delta
+			cam_pitch = clampf(cam_pitch + cvv.y * 2.0 * delta, 0.18, 1.25)
 	var target: Vector3 = get_target_pos() + Vector3(0.0, 1.6, 0.0)
-	var desired: Vector3 = target + Vector3(sin(cam_yaw) * 9.0, 6.5, cos(cam_yaw) * 9.0)
+	var dist: float = 10.5
+	var desired: Vector3 = target + Vector3(sin(cam_yaw) * cos(cam_pitch) * dist, sin(cam_pitch) * dist, cos(cam_yaw) * cos(cam_pitch) * dist)
 	cam.global_position = desired
 	cam.look_at(target)
 
 
 func _update_wanted(delta: float) -> void:
-	# spawn polisi sesuai bintang
-	if cops.size() < wanted:
+	# spawn polisi sesuai bintang, minimal 2 patroli keliling
+	cops = cops.filter(func(c: Node) -> bool: return is_instance_valid(c))
+	var want_count := maxi(wanted, 2)
+	if cops.size() < want_count:
 		cop_spawn_t -= delta
 		if cop_spawn_t <= 0.0:
 			cop_spawn_t = 1.4
-			_spawn_cop()
-	elif cops.size() > wanted:
+			_spawn_cop(wanted > 0)
+	elif cops.size() > want_count:
 		var c: Node = cops.pop_back()
-		c.queue_free()
+		if is_instance_valid(c):
+			c.queue_free()
 	# mereda kalau polisi jauh
 	if wanted > 0:
 		var near := false
@@ -327,24 +340,32 @@ func _spawn_cars() -> void:
 	for i in 10:
 		var car := CarScript.new()
 		car.main = self
-		var along_x := randf() < 0.5
-		var k := randi_range(0, N)
-		var along := randf_range(-HALF + 6.0, HALF - 6.0)
-		var lane: float = road_center(k) + (2.6 if randf() < 0.5 else -2.6)
-		var yaw := 0.0
-		if along_x:
-			car.position = Vector3(along, 0.5, lane)
-			yaw = PI * 0.5 if randf() < 0.5 else -PI * 0.5
+		if i < 2:
+			# parkir dekat spawn, buat dicolong
+			var rc3: float = road_center(3)
+			car.position = Vector3(rc3 - 9.0 if i == 0 else rc3 + 7.0, 0.5, rc3 + (4.0 if i == 0 else -4.0))
+			car.rotation.y = -PI * 0.5
+			add_child(car)
+			cars.append(car)
+			continue
+		car.ai = true
+		car.ai_axis_x = randf() < 0.5
+		car.ai_dir = 1 if randf() < 0.5 else -1
+		var k := randi_range(0, N - 1)
+		var lane_off: float = 2.2 * float(car.ai_dir) if car.ai_axis_x else -2.2 * float(car.ai_dir)
+		var along := randf_range(-HALF + 8.0, HALF - 8.0)
+		car.lane = road_center(k) + lane_off
+		if car.ai_axis_x:
+			car.position = Vector3(along, 0.5, car.lane)
 		else:
-			car.position = Vector3(lane, 0.5, along)
-			yaw = 0.0 if randf() < 0.5 else PI
-		car.rotation.y = yaw
+			car.position = Vector3(car.lane, 0.5, along)
 		add_child(car)
+		car._apply_yaw()
 		cars.append(car)
 
 
 func _spawn_peds() -> void:
-	for i in 14:
+	for i in 20:
 		var ped := PedScript.new()
 		ped.main = self
 		ped.position = random_sidewalk_pos()
@@ -352,9 +373,10 @@ func _spawn_peds() -> void:
 		peds.append(ped)
 
 
-func _spawn_cop() -> void:
+func _spawn_cop(patrol: bool = false) -> void:
 	var cop := CopScript.new()
 	cop.main = self
+	cop.patrol = patrol
 	var ang := randf() * TAU
 	var dist := randf_range(38.0, 55.0)
 	var pos := get_target_pos() + Vector3(sin(ang) * dist, 0.4, cos(ang) * dist)

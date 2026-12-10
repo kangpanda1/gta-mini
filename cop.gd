@@ -7,6 +7,8 @@ const HIT_COOLDOWN: float = 0.9
 const HIT_DAMAGE: int = 9
 
 var main: Node3D
+var patrol: bool = false
+var pdir := Vector3.ZERO
 var knocked: bool = false
 var knock_t: float = 0.0
 var hit_cd: float = 0.0
@@ -55,6 +57,9 @@ func _physics_process(delta: float) -> void:
 	if main.game_over or main.player == null:
 		return
 	hit_cd = maxf(hit_cd - delta, 0.0)
+	if main.wanted <= 0 and patrol:
+		_patrol_walk(delta)
+		return
 	var to: Vector3 = main.get_target_pos() - global_position
 	to.y = 0.0
 	var dist := to.length()
@@ -71,15 +76,44 @@ func _physics_process(delta: float) -> void:
 		main._play_sfx(main.sfx_thud, -6.0, 0.9)
 
 
-func knock_by_car() -> void:
+func _patrol_walk(delta: float) -> void:
+	if pdir == Vector3.ZERO:
+		_pick_pdir()
+	velocity = pdir * 2.0
+	velocity.y = -8.0
+	move_and_slide()
+	if get_slide_collision_count() > 0:
+		_pick_pdir()
+	var p := global_position
+	if absf(p.x) > main.HALF - 3.0 or absf(p.z) > main.HALF - 3.0:
+		pdir = -pdir
+		global_position = Vector3(clampf(p.x, -(main.HALF - 3.0), main.HALF - 3.0), p.y, clampf(p.z, -(main.HALF - 3.0), main.HALF - 3.0))
+	body_root.rotation.y = atan2(pdir.x, pdir.z)
+
+
+func _pick_pdir() -> void:
+	var d := randi_range(0, 3)
+	if d == 0:
+		pdir = Vector3(1, 0, 0)
+	elif d == 1:
+		pdir = Vector3(-1, 0, 0)
+	elif d == 2:
+		pdir = Vector3(0, 0, 1)
+	else:
+		pdir = Vector3(0, 0, -1)
+	body_root.rotation.y = atan2(pdir.x, pdir.z)
+
+
+func knock_by_car(by_player: bool = true) -> void:
 	if knocked:
 		return
 	knocked = true
 	knock_t = 6.0
 	body_root.rotation.x = PI * 0.5
 	body_root.position.y = 0.5
-	main.on_chaos(150)
-	main.add_wanted(1)
+	if by_player:
+		main.on_chaos(150)
+		main.add_wanted(1)
 
 
 func _mat(color: Color) -> StandardMaterial3D:

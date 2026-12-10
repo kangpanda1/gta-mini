@@ -21,6 +21,10 @@ var _joy_idx: int = -1
 var _joy_origin: Vector2 = Vector2.ZERO
 var _pukul_idx: int = -1
 var _fingers: int = 0
+var cam_vec: Vector2 = Vector2.ZERO
+var _cam_active: bool = false
+var _cam_idx: int = -1
+var _cam_origin: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -48,6 +52,9 @@ func _release_all() -> void:
 	move_vec = Vector2.ZERO
 	pukul_held = false
 	_pukul_idx = -1
+	_cam_active = false
+	_cam_idx = -1
+	cam_vec = Vector2.ZERO
 	queue_redraw()
 
 
@@ -67,6 +74,16 @@ func _update_drag(p: Vector2) -> void:
 	queue_redraw()
 
 
+func _update_cam_drag(p: Vector2) -> void:
+	if not _cam_active:
+		return
+	var v := p - _cam_origin
+	if v.length() > JOY_R:
+		v = v.normalized() * JOY_R
+	cam_vec = v / JOY_R
+	queue_redraw()
+
+
 func _is_emulated(ev: InputEvent) -> bool:
 	return ev.device == InputEvent.DEVICE_ID_EMULATION
 
@@ -82,6 +99,11 @@ func _press(p: Vector2, idx: int) -> void:
 		_joy_idx = idx
 		_joy_origin = p
 		move_vec = Vector2.ZERO
+	elif p.x >= size.x * 0.5 and p.y > 110.0 and not _cam_active:
+		_cam_active = true
+		_cam_idx = idx
+		_cam_origin = p
+		cam_vec = Vector2.ZERO
 	queue_redraw()
 
 
@@ -109,10 +131,17 @@ func _input(event: InputEvent) -> void:
 				pukul_held = false
 				_pukul_idx = -1
 				queue_redraw()
+			elif t.index == _cam_idx:
+				_cam_active = false
+				_cam_idx = -1
+				cam_vec = Vector2.ZERO
+				queue_redraw()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
 		if _joy_active and (sd.index == _joy_idx or sd.position.x < size.x * 0.5):
 			_update_drag(sd.position)
+		elif _cam_active and (sd.index == _cam_idx or sd.position.x >= size.x * 0.5):
+			_update_cam_drag(sd.position)
 	elif event is InputEventMouseButton:
 		var b := event as InputEventMouseButton
 		if b.button_index != MOUSE_BUTTON_LEFT:
@@ -129,6 +158,8 @@ func _input(event: InputEvent) -> void:
 		var d := event as InputEventMouseMotion
 		if _joy_active and (_joy_idx == MOUSE_IDX or _is_emulated(d)):
 			_update_drag(d.position)
+		elif _cam_active and (_cam_idx == MOUSE_IDX or _is_emulated(d)):
+			_update_cam_drag(d.position)
 
 
 func _draw() -> void:
@@ -140,6 +171,13 @@ func _draw() -> void:
 	draw_circle(base, JOY_R, Color(1.0, 1.0, 1.0, 0.06))
 	draw_arc(base, JOY_R, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.4), 2.0)
 	draw_circle(base + move_vec * JOY_R, 34.0, Color(1.0, 1.0, 1.0, 0.3))
+	# joystick kamera (kanan atas)
+	if size.y > 640.0:
+		var cc := Vector2(size.x - 130.0, size.y - 470.0)
+		draw_circle(cc, 70.0, Color(1.0, 1.0, 1.0, 0.05))
+		draw_arc(cc, 70.0, 0.0, TAU, 40, Color(1.0, 1.0, 1.0, 0.3), 2.0)
+		draw_circle(cc + cam_vec * 70.0, 26.0, Color(1.0, 1.0, 1.0, 0.25))
+		draw_string(f, cc + Vector2(-70.0, -78.0), "KAMERA", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 15, Color(1.0, 1.0, 1.0, 0.55))
 	# tombol MASUK / TURUN mobil
 	var mc := _masuk_center()
 	var masuk_txt := "TURUN" if (main != null and main.in_car != null) else "MASUK"
