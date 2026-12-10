@@ -31,6 +31,7 @@ var was_key_f: bool = false
 var game_over: bool = false
 var restarting: bool = false
 var play_t: float = 0.0
+var dbg_done: bool = false
 
 var hp_bar: ProgressBar
 var wanted_label: Label
@@ -67,6 +68,25 @@ func _process(delta: float) -> void:
 		return
 	play_t += delta
 	score += 1
+	if not dbg_done:
+		dbg_done = true
+		var meshes := 0
+		for m in get_children():
+			if m is MeshInstance3D:
+				meshes += 1
+		print("DBG direct_children=", get_child_count(), " top_meshes=", meshes)
+		print("DBG cam_pos=", cam.global_position, " current=", cam.current)
+		print("DBG player_pos=", player.global_position)
+		var bi := 0
+		for m in get_children():
+			if m is StaticBody3D and bi < 3:
+				bi += 1
+				print("DBG building pos=", m.global_position, " vis=", m.is_visible_in_tree(), " kids=", m.get_child_count())
+		var ci := 0
+		for m in get_children():
+			if m.get_class() == "CharacterBody3D" and m != player and ci < 2:
+				ci += 1
+				print("DBG body pos=", m.global_position, " vis=", m.is_visible_in_tree())
 	_update_input()
 	_update_wanted(delta)
 	_update_labels()
@@ -145,7 +165,7 @@ func _update_camera(delta: float) -> void:
 		cam_yaw -= 2.2 * delta
 	var target: Vector3 = get_target_pos() + Vector3(0.0, 1.6, 0.0)
 	var desired: Vector3 = target + Vector3(sin(cam_yaw) * 9.0, 6.5, cos(cam_yaw) * 9.0)
-	cam.global_position = cam.global_position.lerp(desired, 1.0 - pow(0.0005, delta))
+	cam.global_position = desired
 	cam.look_at(target)
 
 
@@ -247,22 +267,20 @@ func _build_environment() -> void:
 	var world_env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.52, 0.62, 0.72)
+	e.background_color = Color(0.08, 0.1, 0.14)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.72, 0.76, 0.8)
 	e.ambient_light_energy = 0.75
-	e.fog_enabled = true
-	e.fog_light_color = Color(0.58, 0.66, 0.76)
-	e.fog_density = 0.0035
 	world_env.environment = e
 	add_child(world_env)
 
 
 func _build_city() -> void:
 	var ground := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(CELL * float(N) + 60.0, CELL * float(N) + 60.0)
-	ground.mesh = pm
+	var gm := BoxMesh.new()
+	gm.size = Vector3(CELL * float(N) + 60.0, 0.4, CELL * float(N) + 60.0)
+	ground.mesh = gm
+	ground.position.y = -0.2
 	ground.material_override = _mat(Color(0.2, 0.21, 0.23))
 	add_child(ground)
 	var palette: Array[Color] = [
@@ -275,10 +293,10 @@ func _build_city() -> void:
 			var bz := block_center(kz)
 			# trotoar
 			var sw := MeshInstance3D.new()
-			var spm := PlaneMesh.new()
-			spm.size = Vector2(BLOCK, BLOCK)
+			var spm := BoxMesh.new()
+			spm.size = Vector3(BLOCK, 0.06, BLOCK)
 			sw.mesh = spm
-			sw.position = Vector3(bx, 0.02, bz)
+			sw.position = Vector3(bx, -0.01, bz)
 			sw.material_override = _mat(Color(0.42, 0.43, 0.45))
 			add_child(sw)
 			# bangunan 3-4 per petak di sub-grid 2x2
