@@ -6,7 +6,7 @@ export_presets.cfg::TextFile::-1::1796917828::0::1::::<><>::
 index.apple-touch-icon.png::CompressedTexture2D::9090179297622589712::1796913900::1796915732::1::::<><>::
 index.icon.png::CompressedTexture2D::8795911377082706170::1796913900::1796915732::1::::<><>::
 index.png::CompressedTexture2D::6514652398623753313::1796913900::1796915732::1::::<><>::
-main.gd::GDScript::-1::1796958159::0::1::::<>Node3D<>::
+main.gd::GDScript::-1::1796958520::0::1::::<>Node3D<>::
 main.tscn::PackedScene::-1::1796913907::0::1::::<><>::res://main.gd
 ped.gd::GDScript::-1::1796958159::0::1::::<>CharacterBody3D<>::
 player.gd::GDScript::-1::1796913907::0::1::::<>CharacterBody3D<>::
@@ -53,7 +53,7 @@ Sedan_6A.fbx::PackedScene::8602199100487136731::1796917240::1796917254::1::::<><
 SUV_1A.fbx::PackedScene::7421794710756633249::1796917240::1796917254::1::::<><>::
 Taxi_2A.fbx::PackedScene::5070568804186192878::1796917240::1796917254::1::::<><>::
 Van_2A.fbx::PackedScene::856229799837468687::1796917240::1796917254::1::::<><>::
-::res://build/::1796950635
-index.apple-touch-icon.png::CompressedTexture2D::9090179297622589712::1796950635::1796958185::1::::<><>::
-index.icon.png::CompressedTexture2D::8795911377082706170::1796950635::1796958185::1::::<><>::
-index.png::CompressedTexture2D::6514652398623753313::1796950635::1796958185::1::::<><>::
+::res://build/::1796958186
+index.apple-touch-icon.png::CompressedTexture2D::9090179297622589712::1796958186::1796958528::1::::<><>::
+index.icon.png::CompressedTexture2D::8795911377082706170::1796958186::1796958528::1::::<><>::
+index.png::CompressedTexture2D::6514652398623753313::1796958186::1796958528::1::::<><>::

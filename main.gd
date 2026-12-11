@@ -422,11 +422,11 @@ func _build_city() -> void:
 			var st := MeshInstance3D.new()
 			var stm := BoxMesh.new()
 			if absf(dx) > 0.5:
-				stm.size = Vector3(0.7, 0.02, 2.6)
-				st.position = Vector3(rc_m + dx * 5.6, 0.012, rc_m + t)
+				stm.size = Vector3(2.4, 0.02, 0.7)
+				st.position = Vector3(rc_m + dx * 8.5, 0.012, rc_m + t)
 			else:
-				stm.size = Vector3(2.6, 0.02, 0.7)
-				st.position = Vector3(rc_m + t, 0.012, rc_m + dz * 5.6)
+				stm.size = Vector3(0.7, 0.02, 2.4)
+				st.position = Vector3(rc_m + t, 0.012, rc_m + dz * 8.5)
 			st.mesh = stm
 			st.material_override = line_white
 			add_child(st)
