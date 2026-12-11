@@ -8,7 +8,52 @@ const CELL: float = BLOCK + ROAD
 const N: int = 7
 const HALF: float = CELL * float(N) * 0.5
 
+const BLDS: Array[Mesh] = [
+	preload("res://assets/bld_00.res"),
+	preload("res://assets/bld_01.res"),
+	preload("res://assets/bld_02.res"),
+	preload("res://assets/bld_03.res"),
+	preload("res://assets/bld_04.res"),
+	preload("res://assets/bld_05.res"),
+	preload("res://assets/bld_06.res"),
+	preload("res://assets/bld_07.res"),
+	preload("res://assets/bld_08.res"),
+	preload("res://assets/bld_09.res"),
+	preload("res://assets/bld_10.res"),
+	preload("res://assets/bld_11.res"),
+	preload("res://assets/bld_12.res"),
+	preload("res://assets/bld_13.res"),
+	preload("res://assets/bld_14.res"),
+	preload("res://assets/bld_15.res"),
+	preload("res://assets/bld_16.res"),
+	preload("res://assets/bld_17.res"),
+	preload("res://assets/bld_18.res"),
+	preload("res://assets/bld_19.res"),
+	preload("res://assets/bld_20.res"),
+	preload("res://assets/bld_21.res"),
+	preload("res://assets/bld_22.res"),
+	preload("res://assets/bld_23.res")
+]
+const CITY_TEX := {
+	"room5_D": preload("res://assets/room_05_day.jpg"),
+	"room5_R": preload("res://assets/room_05_night_buildings.jpg"),
+	"environment": preload("res://assets/room_05_environment_day.jpg"),
+	"room5_R_Offices": preload("res://assets/room_05_day.jpg"),
+	"room5_R_Offices_bars": preload("res://assets/room_05_night_buildings.jpg"),
+	"room3_R_glasspane_day": preload("res://assets/Room_5_Day.jpg"),
+	"room5_Add": preload("res://assets/Room_5_Day.jpg")
+}
 const PlayerScript := preload("res://player.gd")
+
+
+func _apply_city_textures(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var m := mesh.surface_get_material(i)
+		if m is StandardMaterial3D:
+			var sm := m as StandardMaterial3D
+			if sm.albedo_texture == null and CITY_TEX.has(sm.resource_name):
+				sm.albedo_texture = CITY_TEX[sm.resource_name]
+
 const CarScript := preload("res://car.gd")
 const PedScript := preload("res://ped.gd")
 const CopScript := preload("res://cop.gd")
@@ -261,11 +306,19 @@ func _build_environment() -> void:
 	add_child(sun)
 	var world_env := WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.5, 0.62, 0.75)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.72, 0.76, 0.8)
-	e.ambient_light_energy = 0.75
+	e.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.22, 0.46, 0.85)
+	sm.sky_horizon_color = Color(0.72, 0.81, 0.9)
+	sm.ground_bottom_color = Color(0.3, 0.31, 0.33)
+	sm.ground_horizon_color = Color(0.72, 0.81, 0.9)
+	sm.sun_angle_max = 30.0
+	sm.sun_curve = 0.12
+	sky.sky_material = sm
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_energy = 1.0
 	world_env.environment = e
 	add_child(world_env)
 
@@ -276,7 +329,7 @@ func _build_city() -> void:
 	gm.size = Vector3(CELL * float(N) + 60.0, 0.4, CELL * float(N) + 60.0)
 	ground.mesh = gm
 	ground.position.y = -0.2
-	ground.material_override = _mat(Color(0.2, 0.21, 0.23))
+	ground.material_override = _mat(Color(0.33, 0.34, 0.36))
 	add_child(ground)
 	# lantai collision: tanpa ini semua jatuh tembus dunia
 	var floor_body := StaticBody3D.new()
@@ -303,28 +356,39 @@ func _build_city() -> void:
 			sw.position = Vector3(bx, -0.01, bz)
 			sw.material_override = _mat(Color(0.42, 0.43, 0.45))
 			add_child(sw)
-			# bangunan 3-4 per petak di sub-grid 2x2
+			# bangunan 3-4 per petak di sub-grid 2x2, model 3D dari pack kota
 			var slots: Array[Vector2] = [Vector2(-4.2, -4.2), Vector2(4.2, -4.2), Vector2(-4.2, 4.2), Vector2(4.2, 4.2)]
 			var count := randi_range(3, 4)
 			for i in count:
-				var s := slots[i]
-				var w := randf_range(5.5, 7.5)
-				var d := randf_range(5.5, 7.5)
-				var h := randf_range(4.0, 14.0)
+				var sp := slots[i]
+				var mesh: Mesh = BLDS[randi_range(0, BLDS.size() - 1)]
+				_apply_city_textures(mesh)
+				var aabb := mesh.get_aabb()
+				# skala anisotropik: X dan Z dipaksa nutup footprint 6.5m biar
+				# gedung tinggi-tipis / panel gak jadi garis pas tingginya di-clamp
+				var sc_x: float = 6.5 / maxf(aabb.size.x, 1.0)
+				var sc_z: float = 6.5 / maxf(aabb.size.z, 1.0)
+				var sc_y: float = 6.5 / maxf(maxf(aabb.size.x, aabb.size.z), 1.0)
+				var h: float = aabb.size.y * sc_y
+				if h > 15.0:
+					sc_y = 15.0 / aabb.size.y
+					h = 15.0
+				elif h < 4.5:
+					sc_y = 4.5 / aabb.size.y
+					h = 4.5
 				var b := StaticBody3D.new()
-				b.position = Vector3(bx + s.x + randf_range(-1.0, 1.0), 0.0, bz + s.y + randf_range(-1.0, 1.0))
+				b.position = Vector3(bx + sp.x + randf_range(-1.0, 1.0), 0.0, bz + sp.y + randf_range(-1.0, 1.0))
+				b.rotation.y = float(randi_range(0, 3)) * PI * 0.5
 				var mi := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				bm.size = Vector3(w, h, d)
-				mi.mesh = bm
-				mi.position = Vector3(0.0, h * 0.5 + 0.04, 0.0)
-				mi.material_override = _mat(palette[randi_range(0, palette.size() - 1)])
+				mi.mesh = mesh
+				mi.scale = Vector3(sc_x, sc_y, sc_z)
+				mi.position = Vector3(0.0, -aabb.position.y * sc_y + 0.04, 0.0)
 				b.add_child(mi)
 				var cs := CollisionShape3D.new()
 				var sh := BoxShape3D.new()
-				sh.size = Vector3(w, h, d)
+				sh.size = Vector3(6.5, h, 6.5)
 				cs.shape = sh
-				cs.position = mi.position
+				cs.position = Vector3(0.0, h * 0.5 + 0.04, 0.0)
 				b.add_child(cs)
 				add_child(b)
 
@@ -343,8 +407,8 @@ func _spawn_cars() -> void:
 		if i < 2:
 			# parkir dekat spawn, buat dicolong
 			var rc3: float = road_center(3)
-			car.position = Vector3(rc3 - 9.0 if i == 0 else rc3 + 7.0, 0.5, rc3 + (4.0 if i == 0 else -4.0))
-			car.rotation.y = -PI * 0.5
+			car.position = Vector3(rc3 - 4.0 if i == 0 else rc3 + 4.0, 0.5, rc3 + (12.0 if i == 0 else -12.0))
+			car.rotation.y = 0.0
 			add_child(car)
 			cars.append(car)
 			continue

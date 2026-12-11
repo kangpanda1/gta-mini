@@ -23,37 +23,7 @@ var turn_cd: float = 0.0
 func _ready() -> void:
 	body_root = Node3D.new()
 	add_child(body_root)
-	var palette: Array[Color] = [
-		Color(0.8, 0.2, 0.2), Color(0.2, 0.35, 0.75), Color(0.9, 0.75, 0.2),
-		Color(0.85, 0.85, 0.88), Color(0.2, 0.6, 0.3), Color(0.3, 0.3, 0.34)
-	]
-	var col := palette[randi_range(0, palette.size() - 1)]
-	var chassis := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(1.9, 0.75, 4.2)
-	chassis.mesh = cm
-	chassis.position = Vector3(0.0, 0.62, 0.0)
-	chassis.material_override = _mat(col)
-	body_root.add_child(chassis)
-	var cabin := MeshInstance3D.new()
-	var cbm := BoxMesh.new()
-	cbm.size = Vector3(1.7, 0.6, 2.0)
-	cabin.mesh = cbm
-	cabin.position = Vector3(0.0, 1.25, -0.2)
-	cabin.material_override = _mat(Color(0.25, 0.28, 0.32))
-	body_root.add_child(cabin)
-	for wx in [-0.85, 0.85]:
-		for wz in [-1.4, 1.4]:
-			var wheel := MeshInstance3D.new()
-			var wm := CylinderMesh.new()
-			wm.top_radius = 0.36
-			wm.bottom_radius = 0.36
-			wm.height = 0.24
-			wheel.mesh = wm
-			wheel.rotation.z = PI * 0.5
-			wheel.position = Vector3(wx, 0.36, wz)
-			wheel.material_override = _mat(Color(0.1, 0.1, 0.12))
-			body_root.add_child(wheel)
+	_build_visual()
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(1.9, 1.3, 4.2)
@@ -184,6 +154,69 @@ func _apply_move(delta: float) -> void:
 		flat = flat.normalized() * (main.HALF - 1.5)
 		global_position = Vector3(flat.x, pos.y, flat.y)
 		speed *= 0.5
+
+
+const MODEL_NAMES: Array[String] = [
+	"Sedan_5A", "Sedan_6A", "Compact_3A", "Compact_4A",
+	"SUV_1A", "Taxi_2A", "PickUp_2A", "Van_2A"
+]
+const MODEL_FLIP: bool = false
+const CAR_TEX := preload("res://assets/Cars_2.jpg")
+
+
+func _build_visual() -> void:
+	var pick: String = MODEL_NAMES[randi_range(0, MODEL_NAMES.size() - 1)]
+	var ps: PackedScene = load("res://assets/%s.fbx" % pick)
+	if ps == null:
+		return
+	var model: Node3D = ps.instantiate()
+	var aabb := _scan_model(model)
+	var vis := Node3D.new()
+	vis.name = "Visual"
+	vis.add_child(model)
+	body_root.add_child(vis)
+	var x_len: float = maxf(aabb.size.x, 0.5)
+	var z_len: float = maxf(aabb.size.z, 0.5)
+	var s: float = 4.2 / maxf(x_len, z_len)
+	vis.scale = Vector3(s, s, s)
+	# Geometri asli pack ini panjang bodinya di sumbu X (AABB mesh-local bilang Z
+	# karena node FBX ke-rotasi): AABB world yang dipakai, putar supaya bodi
+	# sejajar -Z (arah jalan) — hidung model di +X, jadi +90 derajat.
+	if x_len > z_len:
+		vis.rotation.y = PI * 0.5
+	elif MODEL_FLIP:
+		vis.rotation.y = PI
+	# roda nempel tanah: geser visual supaya titik terbawah model di y=0
+	vis.position.y = -aabb.position.y * s + 0.02
+
+
+func _scan_model(n: Node) -> AABB:
+	return _scan_model_xf(n, Transform3D.IDENTITY)
+
+
+func _scan_model_xf(n: Node, xf: Transform3D) -> AABB:
+	var aabb := AABB()
+	var my := xf
+	if n is Node3D:
+		my = xf * (n as Node3D).transform
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		if mi.mesh != null:
+			aabb = aabb.merge(_xform_aabb(mi.mesh.get_aabb(), my))
+			for i in mi.mesh.get_surface_count():
+				var m: Material = mi.mesh.surface_get_material(i)
+				if m is StandardMaterial3D and m.albedo_texture == null:
+					m.albedo_texture = CAR_TEX
+	for c in n.get_children():
+		aabb = aabb.merge(_scan_model_xf(c, my))
+	return aabb
+
+
+func _xform_aabb(a: AABB, xf: Transform3D) -> AABB:
+	var out := AABB(xf * a.position, Vector3.ZERO)
+	for i in 7:
+		out = out.expand(xf * a.get_endpoint(i + 1))
+	return out
 
 
 func _mat(color: Color) -> StandardMaterial3D:
