@@ -110,7 +110,7 @@ func _ai_drive(delta: float) -> void:
 			ai_axis_x = not ai_axis_x
 			ai_dir = 1 if randf() < 0.5 else -1
 			along = lane
-			lane = rc + (2.2 * float(ai_dir) if ai_axis_x else -2.2 * float(ai_dir))
+			lane = rc + (3.5 * float(ai_dir) if ai_axis_x else -3.5 * float(ai_dir))
 	if ai_axis_x:
 		position.x += speed * float(ai_dir) * delta
 		position.z = lane

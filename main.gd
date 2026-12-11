@@ -3,7 +3,7 @@ extends Node3D
 ## Jalan kaki, masuk mobil (F), tabrak-pukul warga, polisi ngejar.
 
 const BLOCK: float = 18.0
-const ROAD: float = 10.0
+const ROAD: float = 14.0
 const CELL: float = BLOCK + ROAD
 const N: int = 7
 const HALF: float = CELL * float(N) * 0.5
@@ -270,9 +270,11 @@ func block_center(k: int) -> float:
 	return -HALF + float(k) * CELL + ROAD + BLOCK * 0.5
 
 
-func random_sidewalk_pos() -> Vector3:
-	var kx := randi_range(0, N - 1)
-	var kz := randi_range(0, N - 1)
+func random_sidewalk_pos(kx: int = -1, kz: int = -1) -> Vector3:
+	if kx < 0:
+		kx = randi_range(0, N - 1)
+	if kz < 0:
+		kz = randi_range(0, N - 1)
 	var bx := block_center(kx)
 	var bz := block_center(kz)
 	var edge := randi_range(0, 3)
@@ -340,6 +342,94 @@ func _build_city() -> void:
 	fshape.position = Vector3(0.0, -0.5, 0.0)
 	floor_body.add_child(fshape)
 	add_child(floor_body)
+	# aspal + marka: jalan raya di tengah (k=3) dapat marka kuning ganda,
+	# jalan biasa garis putih tengah, persimpangan utama dapat zebra cross
+	var city_len: float = CELL * float(N) + 60.0
+	var road_mat := _mat(Color(0.24, 0.25, 0.27))
+	var ave_mat := _mat(Color(0.2, 0.21, 0.23))
+	var line_white := _mat(Color(0.93, 0.93, 0.9))
+	var line_yellow := _mat(Color(0.85, 0.72, 0.2))
+	for k in N:
+		var rc: float = road_center(k)
+		var ave: bool = k == 3
+		var sx := MeshInstance3D.new()
+		var sxm := BoxMesh.new()
+		sxm.size = Vector3(city_len, 0.1, ROAD)
+		sx.mesh = sxm
+		sx.position = Vector3(0.0, -0.045, rc)
+		sx.material_override = ave_mat if ave else road_mat
+		add_child(sx)
+		var sz := MeshInstance3D.new()
+		var szm := BoxMesh.new()
+		szm.size = Vector3(ROAD, 0.1, city_len)
+		sz.mesh = szm
+		sz.position = Vector3(rc, -0.049, 0.0)
+		sz.material_override = ave_mat if ave else road_mat
+		add_child(sz)
+		if ave:
+			for s in [-0.35, 0.35]:
+				var yx := MeshInstance3D.new()
+				var yxm := BoxMesh.new()
+				yxm.size = Vector3(city_len, 0.02, 0.16)
+				yx.mesh = yxm
+				yx.position = Vector3(0.0, 0.006, rc + s)
+				yx.material_override = line_yellow
+				add_child(yx)
+				var yz := MeshInstance3D.new()
+				var yzm := BoxMesh.new()
+				yzm.size = Vector3(0.16, 0.02, city_len)
+				yz.mesh = yzm
+				yz.position = Vector3(rc + s, 0.002, 0.0)
+				yz.material_override = line_yellow
+				add_child(yz)
+			for s in [-3.5, 3.5]:
+				var wx := MeshInstance3D.new()
+				var wxm := BoxMesh.new()
+				wxm.size = Vector3(city_len, 0.02, 0.18)
+				wx.mesh = wxm
+				wx.position = Vector3(0.0, 0.006, rc + s)
+				wx.material_override = line_white
+				add_child(wx)
+				var wz := MeshInstance3D.new()
+				var wzm := BoxMesh.new()
+				wzm.size = Vector3(0.18, 0.02, city_len)
+				wz.mesh = wzm
+				wz.position = Vector3(rc + s, 0.002, 0.0)
+				wz.material_override = line_white
+				add_child(wz)
+		else:
+			var cx := MeshInstance3D.new()
+			var cxm := BoxMesh.new()
+			cxm.size = Vector3(city_len, 0.02, 0.22)
+			cx.mesh = cxm
+			cx.position = Vector3(0.0, 0.006, rc)
+			cx.material_override = line_white
+			add_child(cx)
+			var cz := MeshInstance3D.new()
+			var czm := BoxMesh.new()
+			czm.size = Vector3(0.22, 0.02, city_len)
+			cz.mesh = czm
+			cz.position = Vector3(rc, 0.002, 0.0)
+			cz.material_override = line_white
+			add_child(cz)
+	# zebra cross di persimpangan jalan raya tengah
+	var rc_m: float = road_center(3)
+	for side in 4:
+		var dx: float = [1.0, -1.0, 0.0, 0.0][side]
+		var dz: float = [0.0, 0.0, 1.0, -1.0][side]
+		for i in 5:
+			var t: float = -2.8 + 1.4 * float(i)
+			var st := MeshInstance3D.new()
+			var stm := BoxMesh.new()
+			if absf(dx) > 0.5:
+				stm.size = Vector3(0.7, 0.02, 2.6)
+				st.position = Vector3(rc_m + dx * 5.6, 0.012, rc_m + t)
+			else:
+				stm.size = Vector3(2.6, 0.02, 0.7)
+				st.position = Vector3(rc_m + t, 0.012, rc_m + dz * 5.6)
+			st.mesh = stm
+			st.material_override = line_white
+			add_child(st)
 	var palette: Array[Color] = [
 		Color(0.62, 0.56, 0.5), Color(0.55, 0.58, 0.63), Color(0.68, 0.6, 0.52),
 		Color(0.5, 0.56, 0.52), Color(0.72, 0.64, 0.55), Color(0.58, 0.5, 0.48)
@@ -351,10 +441,10 @@ func _build_city() -> void:
 			# trotoar
 			var sw := MeshInstance3D.new()
 			var spm := BoxMesh.new()
-			spm.size = Vector3(BLOCK, 0.06, BLOCK)
+			spm.size = Vector3(BLOCK, 0.12, BLOCK)
 			sw.mesh = spm
-			sw.position = Vector3(bx, -0.01, bz)
-			sw.material_override = _mat(Color(0.42, 0.43, 0.45))
+			sw.position = Vector3(bx, -0.02, bz)
+			sw.material_override = _mat(Color(0.58, 0.58, 0.6))
 			add_child(sw)
 			# bangunan 3-4 per petak di sub-grid 2x2, model 3D dari pack kota
 			var slots: Array[Vector2] = [Vector2(-4.2, -4.2), Vector2(4.2, -4.2), Vector2(-4.2, 4.2), Vector2(4.2, 4.2)]
@@ -416,7 +506,10 @@ func _spawn_cars() -> void:
 		car.ai_axis_x = randf() < 0.5
 		car.ai_dir = 1 if randf() < 0.5 else -1
 		var k := randi_range(0, N - 1)
-		var lane_off: float = 2.2 * float(car.ai_dir) if car.ai_axis_x else -2.2 * float(car.ai_dir)
+		if randf() < 0.4:
+			k = 3  # banyak mobil lewat jalan raya
+		car.ai_speed = 12.0 if k == 3 else 8.0
+		var lane_off: float = 3.5 * float(car.ai_dir) if car.ai_axis_x else -3.5 * float(car.ai_dir)
 		var along := randf_range(-HALF + 8.0, HALF - 8.0)
 		car.lane = road_center(k) + lane_off
 		if car.ai_axis_x:
@@ -432,7 +525,10 @@ func _spawn_peds() -> void:
 	for i in 20:
 		var ped := PedScript.new()
 		ped.main = self
-		ped.position = random_sidewalk_pos()
+		var kx := randi_range(0, N - 1)
+		var kz := randi_range(0, N - 1)
+		ped.home = Vector2(block_center(kx), block_center(kz))
+		ped.position = random_sidewalk_pos(kx, kz)
 		add_child(ped)
 		peds.append(ped)
 

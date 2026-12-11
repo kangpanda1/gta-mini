@@ -5,6 +5,7 @@ const SPEED: float = 1.3
 const REVIVE_DELAY: float = 8.0
 
 var main: Node3D
+var home := Vector2.ZERO
 var knocked: bool = false
 var dir := Vector3.ZERO
 var timer: float = 0.0
@@ -71,14 +72,23 @@ func _physics_process(delta: float) -> void:
 	velocity.y = -4.0
 	move_and_slide()
 	if get_slide_collision_count() > 0:
-		var old := dir
-		_pick_dir()
-		if dir == old:
-			dir = -old
-	var p := global_position
-	if absf(p.x) > main.HALF - 2.0 or absf(p.z) > main.HALF - 2.0:
 		dir = -dir
-		global_position = Vector3(clampf(p.x, -(main.HALF - 2.0), main.HALF - 2.0), p.y, clampf(p.z, -(main.HALF - 2.0), main.HALF - 2.0))
+	# patroli ring trotoar blok rumah: jalan lurus di sisi blok, belok di pojok
+	var p := global_position
+	var off: float = main.BLOCK * 0.5 - 1.2
+	var rel := Vector2(p.x - home.x, p.z - home.y)
+	if absf(dir.x) > 0.5:
+		if absf(rel.x) >= off:
+			var s := signf(rel.x)
+			var cz := clampf(rel.y, -off, off)
+			global_position = Vector3(home.x + s * off, p.y, home.y + cz)
+			dir = Vector3(0.0, 0.0, s)
+	else:
+		if absf(rel.y) >= off:
+			var s := signf(rel.y)
+			var cx := clampf(rel.x, -off, off)
+			global_position = Vector3(home.x + cx, p.y, home.y + s * off)
+			dir = Vector3(-s, 0.0, 0.0)
 	body_root.rotation.y = atan2(dir.x, dir.z)
 
 
@@ -104,7 +114,10 @@ func _revive() -> void:
 	knocked = false
 	body_root.rotation.x = 0.0
 	body_root.position.y = 0.0
-	global_position = main.random_sidewalk_pos()
+	var kx: int = randi_range(0, main.N - 1)
+	var kz: int = randi_range(0, main.N - 1)
+	home = Vector2(main.block_center(kx), main.block_center(kz))
+	global_position = main.random_sidewalk_pos(kx, kz)
 	_pick_dir()
 
 
