@@ -43,6 +43,8 @@ const CITY_TEX := {
 	"room3_R_glasspane_day": preload("res://assets/Room_5_Day.jpg"),
 	"room5_Add": preload("res://assets/Room_5_Day.jpg")
 }
+const WIN_A := preload("res://assets/win_a.jpg")
+const WIN_B := preload("res://assets/win_b.jpg")
 const PlayerScript := preload("res://player.gd")
 
 
@@ -51,8 +53,15 @@ func _apply_city_textures(mesh: Mesh) -> void:
 		var m := mesh.surface_get_material(i)
 		if m is StandardMaterial3D:
 			var sm := m as StandardMaterial3D
-			if sm.albedo_texture == null and CITY_TEX.has(sm.resource_name):
-				sm.albedo_texture = CITY_TEX[sm.resource_name]
+			if sm.albedo_texture == null:
+				if CITY_TEX.has(sm.resource_name):
+					sm.albedo_texture = CITY_TEX[sm.resource_name]
+				else:
+					# fallback fasad prosedural biar gedung gak polos
+					sm.albedo_texture = WIN_A if i % 2 == 0 else WIN_B
+					sm.uv1_triplanar = true
+					sm.uv1_world_triplanar = true
+					sm.uv1_scale = Vector3(0.5, 0.5, 0.5)
 
 const CarScript := preload("res://car.gd")
 const PedScript := preload("res://ped.gd")
@@ -91,6 +100,8 @@ var sfx_crash: AudioStreamWAV
 var sfx_enter: AudioStreamWAV
 var sfx_siren_a: AudioStreamWAV
 var sfx_siren_b: AudioStreamWAV
+var engine_stream: AudioStreamWAV
+var sidewalk_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -483,7 +494,9 @@ func _build_city() -> void:
 			spm.size = Vector3(BLOCK, 0.12, BLOCK)
 			sw.mesh = spm
 			sw.position = Vector3(bx, -0.02, bz)
-			sw.material_override = _mat(Color(0.58, 0.58, 0.6))
+			if sidewalk_mat == null:
+				sidewalk_mat = _make_sidewalk_mat()
+			sw.material_override = sidewalk_mat
 			add_child(sw)
 			# bangunan 3-4 per petak di sub-grid 2x2, model 3D dari pack kota
 			var slots: Array[Vector2] = [Vector2(-4.2, -4.2), Vector2(4.2, -4.2), Vector2(-4.2, 4.2), Vector2(4.2, 4.2)]
@@ -549,7 +562,7 @@ func _spawn_cars() -> void:
 			k = 3  # banyak mobil lewat jalan raya
 		car.ai_speed = 12.0 if k == 3 else 8.0
 		var lane_off: float = 3.5 * float(car.ai_dir) if car.ai_axis_x else -3.5 * float(car.ai_dir)
-		var along := randf_range(-HALF + 8.0, HALF - 8.0)
+		var along := randf_range(-(road_center(N - 1) + 4.0), road_center(N - 1) + 4.0)
 		car.lane = road_center(k) + lane_off
 		if car.ai_axis_x:
 			car.position = Vector3(along, 0.5, car.lane)
@@ -596,6 +609,7 @@ func _build_audio() -> void:
 	sfx_enter = _synth_tone(210.0, 0.1, "square", 10.0)
 	sfx_siren_a = _synth_tone(720.0, 0.4, "sine", 4.0)
 	sfx_siren_b = _synth_tone(960.0, 0.4, "sine", 4.0)
+	engine_stream = _make_engine_loop()
 
 
 func _play_sfx(stream: AudioStreamWAV, db: float, pitch: float) -> void:
@@ -712,6 +726,44 @@ func _mat(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.roughness = 0.85
+	return m
+
+
+func _make_engine_loop() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 0.5
+	var n := int(dur * float(rate))
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / float(rate)
+		var v: float = sin(TAU * 40.0 * t) * 0.38 + sin(TAU * 80.0 * t) * 0.5 + sin(TAU * 120.0 * t) * 0.24 + sin(TAU * 240.0 * t) * 0.12
+		v *= 0.75 + 0.25 * sin(TAU * 4.0 * t)
+		data.encode_s16(i * 2, int(clampf(v * 0.5, -1.0, 1.0) * 32000.0))
+	var wav := _wav_from(data)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = n
+	return wav
+
+
+func _make_sidewalk_mat() -> StandardMaterial3D:
+	var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
+	for y in 128:
+		for x in 128:
+			var tile := Color(0.68, 0.67, 0.65) if ((x / 32) + (y / 32)) % 2 == 0 else Color(0.6, 0.59, 0.58)
+			var c := tile
+			if x % 32 < 2 or y % 32 < 2:
+				c = Color(0.4, 0.4, 0.41)
+			var nz := randf_range(-0.05, 0.05)
+			img.set_pixel(x, y, Color(c.r + nz, c.g + nz, c.b + nz))
+	var tex := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(0.5, 0.5, 0.5)
+	m.roughness = 0.95
 	return m
 
 

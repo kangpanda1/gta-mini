@@ -69,6 +69,10 @@ func _physics_process(delta: float) -> void:
 		velocity.z = wish.z * SPEED
 	velocity.y = -8.0
 	move_and_slide()
+	# jangan nyangkut nempel tembok border pas ngejar
+	var cp := global_position
+	if absf(cp.x) > main.HALF - 4.0 or absf(cp.z) > main.HALF - 4.0:
+		global_position = Vector3(clampf(cp.x, -(main.HALF - 4.0), main.HALF - 4.0), cp.y, clampf(cp.z, -(main.HALF - 4.0), main.HALF - 4.0))
 	body_root.rotation.y = atan2(to.x, to.z)
 	if dist < HIT_RANGE and hit_cd <= 0.0:
 		hit_cd = HIT_COOLDOWN

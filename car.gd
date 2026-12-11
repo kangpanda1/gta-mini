@@ -27,6 +27,9 @@ var wheel_front: Array[bool] = []
 var steer_input: float = 0.0
 var steer_angle: float = 0.0
 var roll_acc: float = 0.0
+var engine_player: AudioStreamPlayer3D
+var stuck_t: float = 0.0
+var last_pos: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -40,6 +43,7 @@ func _ready() -> void:
 	shape.position = Vector3(0.0, 0.7, 0.0)
 	add_child(shape)
 	set_physics_process(ai)
+	_setup_engine()
 
 
 func _physics_process(delta: float) -> void:
@@ -91,6 +95,20 @@ func _apply_yaw() -> void:
 
 func _ai_drive(delta: float) -> void:
 	turn_cd = maxf(turn_cd - delta, 0.0)
+	# watchdog: target jalan tapi posisi gak geser (nyangkut tembok) -> balik arah
+	if speed > 2.0:
+		if position.distance_to(last_pos) < 0.05:
+			stuck_t += delta
+			if stuck_t > 1.5:
+				ai_dir = -ai_dir
+				turn_cd = 2.0
+				stuck_t = 0.0
+				var k2 := clampi(int(round((lane - main.road_center(0)) / main.CELL)), 0, main.N - 1)
+				var off: float = 3.5 * float(ai_dir) if ai_axis_x else -3.5 * float(ai_dir)
+				lane = main.road_center(k2) + off
+		else:
+			stuck_t = 0.0
+	last_pos = position
 	# antre di belakang mobil lain / mobil pemain di depan
 	var target: float = ai_speed
 	for other in main.cars:
@@ -115,15 +133,17 @@ func _ai_drive(delta: float) -> void:
 	if speed < 0.05:
 		return
 	var along: float = position.z if ai_axis_x else position.x
-	# ujung kota: putar balik
-	if along > main.HALF - 8.0 or along < -(main.HALF - 8.0):
+	# ujung jaringan jalan: putar balik di persimpangan terakhir, jadi
+	# mobil NPC gak masuk jalur mati deket tembok border kota
+	var edge: float = main.road_center(main.N - 1) + 4.0
+	if along > edge or along < -edge:
 		ai_dir = -ai_dir
 		turn_cd = 1.0
-	# simpang: kadang belok
+	# simpang: kadang belok (cuma ke jalan dalam, jalan tepi dihindari)
 	if turn_cd <= 0.0:
 		var j := clampi(int(round((along + main.HALF - main.ROAD * 0.5) / main.CELL)), 0, main.N - 1)
 		var rc: float = main.road_center(j)
-		if absf(along - rc) < 1.0 and randf() < 0.4:
+		if absf(along - rc) < 1.0 and absf(rc) <= main.HALF - 20.0 and randf() < 0.4:
 			turn_cd = 2.5
 			ai_axis_x = not ai_axis_x
 			ai_dir = 1 if randf() < 0.5 else -1
@@ -147,6 +167,34 @@ func _ai_drive(delta: float) -> void:
 	for cp in main.cops:
 		if is_instance_valid(cp) and not cp.knocked and cp.global_position.distance_to(global_position) < 2.2:
 			cp.knock_by_car(false)
+
+
+func _setup_engine() -> void:
+	if engine_player != null or main == null or main.engine_stream == null:
+		return
+	engine_player = AudioStreamPlayer3D.new()
+	engine_player.stream = main.engine_stream
+	engine_player.unit_size = 7.0
+	engine_player.max_db = 0.0
+	engine_player.volume_db = -16.0
+	engine_player.stream_paused = true
+	add_child(engine_player)
+
+
+func _update_engine() -> void:
+	_setup_engine()
+	if engine_player == null:
+		return
+	var sp := absf(speed)
+	if sp < 0.2:
+		engine_player.stream_paused = true
+		return
+	if engine_player.stream_paused:
+		engine_player.stream_paused = false
+	if not engine_player.playing:
+		engine_player.play()
+	engine_player.pitch_scale = 0.75 + minf(sp, 16.0) / 16.0 * 0.85
+	engine_player.volume_db = (-4.0 + minf(sp, 16.0) / 16.0 * 5.0) if occupied else -16.0
 
 
 func _apply_move(delta: float) -> void:
@@ -251,6 +299,7 @@ func _mat(color: Color) -> StandardMaterial3D:
 
 
 func _update_wheels(delta: float) -> void:
+	_update_engine()
 	if wheel_pivots.is_empty():
 		return
 	var target: float = clampf(steer_input * 0.45, -0.45, 0.45) if occupied else 0.0
