@@ -181,9 +181,9 @@ func _build_visual() -> void:
 	vis.scale = Vector3(s, s, s)
 	# Geometri asli pack ini panjang bodinya di sumbu X (AABB mesh-local bilang Z
 	# karena node FBX ke-rotasi): AABB world yang dipakai, putar supaya bodi
-	# sejajar -Z (arah jalan) — hidung model di +X, jadi +90 derajat.
+	# sejajar -Z (arah jalan) — hidung model ternyata di -X, jadi -90 derajat (fix 180 derajat).
 	if x_len > z_len:
-		vis.rotation.y = PI * 0.5
+		vis.rotation.y = -PI * 0.5
 	elif MODEL_FLIP:
 		vis.rotation.y = PI
 	# roda nempel tanah: geser visual supaya titik terbawah model di y=0

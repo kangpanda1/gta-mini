@@ -291,6 +291,44 @@ func random_sidewalk_pos(kx: int = -1, kz: int = -1) -> Vector3:
 	return pos
 
 
+func _build_border() -> void:
+	## Pagaran kota: tembok beton di tepi kota, player & mobil gak bisa keluar.
+	var span: float = HALF * 2.0 + 4.0
+	var h: float = 6.0
+	var th: float = 3.0
+	for i in 4:
+		var wall := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(th, h, span) if i < 2 else Vector3(span, h, th)
+		shape.shape = box
+		wall.add_child(shape)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = box.size
+		mi.mesh = bm
+		mi.material_override = _mat(Color(0.52, 0.5, 0.47))
+		wall.add_child(mi)
+		# topi pagaran warna beda biar keliatan batasnya
+		var cap := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(th + 1.0, 0.5, span) if i < 2 else Vector3(span, 0.5, th + 1.0)
+		cap.mesh = cm
+		cap.position.y = h * 0.5 + 0.25
+		cap.material_override = _mat(Color(0.85, 0.75, 0.2))
+		wall.add_child(cap)
+		var off := HALF + 1.0
+		if i == 0:
+			wall.position = Vector3(-off, h * 0.5, 0.0)
+		elif i == 1:
+			wall.position = Vector3(off, h * 0.5, 0.0)
+		elif i == 2:
+			wall.position = Vector3(0.0, h * 0.5, -off)
+		else:
+			wall.position = Vector3(0.0, h * 0.5, off)
+		add_child(wall)
+
+
 func _build_camera() -> void:
 	cam = Camera3D.new()
 	cam.fov = 65.0
@@ -326,6 +364,7 @@ func _build_environment() -> void:
 
 
 func _build_city() -> void:
+	_build_border()
 	var ground := MeshInstance3D.new()
 	var gm := BoxMesh.new()
 	gm.size = Vector3(CELL * float(N) + 60.0, 0.4, CELL * float(N) + 60.0)
