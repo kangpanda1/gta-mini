@@ -18,6 +18,15 @@ var ai_axis_x: bool = true
 var ai_dir: int = 1
 var lane: float = 0.0
 var turn_cd: float = 0.0
+# roda: pivot buat putar (roll) + belok (steer) roda depan
+var wheel_pivots: Array[Node3D] = []
+var wheel_base: Array[Transform3D] = []
+var wheel_axis_x: Array[Vector3] = []
+var wheel_axis_y: Array[Vector3] = []
+var wheel_front: Array[bool] = []
+var steer_input: float = 0.0
+var steer_angle: float = 0.0
+var roll_acc: float = 0.0
 
 
 func _ready() -> void:
@@ -44,15 +53,22 @@ func _physics_process(delta: float) -> void:
 			speed = move_toward(speed, 0.0, BRAKE * delta)
 			if speed == 0.0:
 				set_physics_process(false)
+				_update_wheels(delta)
 				return
 			_apply_move(delta)
+		_update_wheels(delta)
 		return
 	var touch_ctrl: Control = main.touch_ctrl
 	var t: float = float(int(Input.is_key_pressed(KEY_W)) - int(Input.is_key_pressed(KEY_S)))
 	var s: float = float(int(Input.is_key_pressed(KEY_A)) - int(Input.is_key_pressed(KEY_D)))
-	if touch_ctrl != null and touch_ctrl.move_vec.length() > 0.12:
-		t = -touch_ctrl.move_vec.y
-		s = -touch_ctrl.move_vec.x
+	if touch_ctrl != null:
+		# mode mobil: GAS/BRAKE tombol kanan, joystick kiri cuma setir kiri/kanan
+		if touch_ctrl.gas_held:
+			t = 1.0
+		elif touch_ctrl.brake_held:
+			t = -1.0
+		if absf(touch_ctrl.move_vec.x) > 0.12:
+			s = -touch_ctrl.move_vec.x
 	if t > 0.0:
 		speed = move_toward(speed, MAX_SPEED, ACCEL * delta)
 	elif t < 0.0:
@@ -60,8 +76,10 @@ func _physics_process(delta: float) -> void:
 	else:
 		speed = move_toward(speed, 0.0, 7.0 * delta)
 	var steer_eff := STEER_RATE * clampf(absf(speed) / 6.0, 0.0, 1.0) * signf(speed)
+	steer_input = s
 	rotate_y(s * steer_eff * delta)
 	_apply_move(delta)
+	_update_wheels(delta)
 
 
 func _apply_yaw() -> void:
@@ -117,6 +135,10 @@ func _ai_drive(delta: float) -> void:
 	else:
 		position.z += speed * float(ai_dir) * delta
 		position.x = lane
+	# hard clamp: mobil NPC gak bisa tembus tembok border kota
+	var lim: float = main.HALF - 3.0
+	position.x = clampf(position.x, -lim, lim)
+	position.z = clampf(position.z, -lim, lim)
 	_apply_yaw()
 	# warga/polisi yang kegentol mobil lalu lintas: tumbang, gak nambah bintang
 	for p in main.peds:
@@ -188,6 +210,7 @@ func _build_visual() -> void:
 		vis.rotation.y = PI
 	# roda nempel tanah: geser visual supaya titik terbawah model di y=0
 	vis.position.y = -aabb.position.y * s + 0.02
+	_collect_wheels(vis)
 
 
 func _scan_model(n: Node) -> AABB:
@@ -225,3 +248,48 @@ func _mat(color: Color) -> StandardMaterial3D:
 	m.roughness = 0.6
 	m.metallic = 0.3
 	return m
+
+
+func _update_wheels(delta: float) -> void:
+	if wheel_pivots.is_empty():
+		return
+	var target: float = clampf(steer_input * 0.45, -0.45, 0.45) if occupied else 0.0
+	steer_angle = move_toward(steer_angle, target, 5.0 * delta)
+	roll_acc = fmod(roll_acc - speed * 2.6 * delta, TAU)
+	for i in wheel_pivots.size():
+		var qs := Quaternion(wheel_axis_y[i], steer_angle if wheel_front[i] else 0.0)
+		var qr := Quaternion(wheel_axis_x[i], roll_acc)
+		wheel_pivots[i].transform = wheel_base[i] * Transform3D(Basis(qs * qr), Vector3.ZERO)
+
+
+func _collect_wheels(root: Node) -> void:
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is Node3D and String(n.name).to_lower().contains("wheel"):
+			_wrap_wheel(n as Node3D)
+
+
+func _wrap_wheel(w: Node3D) -> void:
+	var par: Node3D = w.get_parent() as Node3D
+	if par == null:
+		return
+	var base_local: Transform3D = w.transform
+	var inv_body: Transform3D = body_root.global_transform.affine_inverse()
+	var chain: Transform3D = inv_body * par.global_transform
+	var pivot := Node3D.new()
+	pivot.transform = base_local
+	par.add_child(pivot)
+	var ax: Vector3 = (chain.basis * Vector3(1.0, 0.0, 0.0)).normalized()
+	var ay: Vector3 = (chain.basis * Vector3(0.0, 1.0, 0.0)).normalized()
+	var front: bool = (inv_body * pivot.global_transform).origin.z < -0.3
+	w.transform = Transform3D.IDENTITY
+	par.remove_child(w)
+	pivot.add_child(w)
+	wheel_pivots.append(pivot)
+	wheel_base.append(base_local)
+	wheel_axis_x.append(ax)
+	wheel_axis_y.append(ay)
+	wheel_front.append(front)

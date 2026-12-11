@@ -14,6 +14,11 @@ var main: Node = null
 var move_vec: Vector2 = Vector2.ZERO
 var pukul_held: bool = false
 var masuk_edge: bool = false
+# mode mobil: tombol GAS/BRAKE kanan, joystick kiri jadi setir
+var gas_held: bool = false
+var brake_held: bool = false
+var _gas_idx: int = -1
+var _brake_idx: int = -1
 var using_touch: bool = false
 
 var _joy_active: bool = false
@@ -42,6 +47,18 @@ func _pukul_center() -> Vector2:
 	return Vector2(size.x - 130.0, size.y - 130.0)
 
 
+func _gas_center() -> Vector2:
+	return Vector2(size.x - 130.0, size.y - 140.0)
+
+
+func _brake_center() -> Vector2:
+	return Vector2(size.x - 272.0, size.y - 140.0)
+
+
+func in_car_mode() -> bool:
+	return main != null and main.in_car != null
+
+
 func _in_joy_zone(p: Vector2) -> bool:
 	return p.x < size.x * 0.5 and p.y > 110.0
 
@@ -52,6 +69,10 @@ func _release_all() -> void:
 	move_vec = Vector2.ZERO
 	pukul_held = false
 	_pukul_idx = -1
+	gas_held = false
+	brake_held = false
+	_gas_idx = -1
+	_brake_idx = -1
 	_cam_active = false
 	_cam_idx = -1
 	cam_vec = Vector2.ZERO
@@ -89,6 +110,27 @@ func _is_emulated(ev: InputEvent) -> bool:
 
 
 func _press(p: Vector2, idx: int) -> void:
+	if in_car_mode():
+		if p.distance_to(_gas_center()) <= MASUK_R + 16.0:
+			gas_held = true
+			_gas_idx = idx
+		elif p.distance_to(_brake_center()) <= MASUK_R + 16.0:
+			brake_held = true
+			_brake_idx = idx
+		elif p.distance_to(_masuk_center()) <= 46.0 + 14.0:
+			masuk_edge = true
+		elif _in_joy_zone(p) and not _joy_active:
+			_joy_active = true
+			_joy_idx = idx
+			_joy_origin = p
+			move_vec = Vector2.ZERO
+		elif p.x >= size.x * 0.5 and p.y > 110.0 and not _cam_active:
+			_cam_active = true
+			_cam_idx = idx
+			_cam_origin = p
+			cam_vec = Vector2.ZERO
+		queue_redraw()
+		return
 	if p.distance_to(_masuk_center()) <= MASUK_R + 14.0:
 		masuk_edge = true
 	elif p.distance_to(_pukul_center()) <= PUKUL_R + 16.0:
@@ -130,6 +172,14 @@ func _input(event: InputEvent) -> void:
 			elif t.index == _pukul_idx:
 				pukul_held = false
 				_pukul_idx = -1
+				queue_redraw()
+			elif t.index == _gas_idx:
+				gas_held = false
+				_gas_idx = -1
+				queue_redraw()
+			elif t.index == _brake_idx:
+				brake_held = false
+				_brake_idx = -1
 				queue_redraw()
 			elif t.index == _cam_idx:
 				_cam_active = false
@@ -178,6 +228,23 @@ func _draw() -> void:
 		draw_arc(cc, 70.0, 0.0, TAU, 40, Color(1.0, 1.0, 1.0, 0.3), 2.0)
 		draw_circle(cc + cam_vec * 70.0, 26.0, Color(1.0, 1.0, 1.0, 0.25))
 		draw_string(f, cc + Vector2(-70.0, -78.0), "KAMERA", HORIZONTAL_ALIGNMENT_CENTER, 140.0, 15, Color(1.0, 1.0, 1.0, 0.55))
+	if in_car_mode():
+		# mode mobil: TURUN kecil di atas, GAS + BRAKE di kanan
+		var mc2 := _masuk_center()
+		draw_circle(mc2, 46.0, Color(0.2, 0.45, 0.85, 0.4))
+		draw_arc(mc2, 46.0, 0.0, TAU, 40, Color(0.7, 0.85, 1.0, 0.6), 2.5)
+		draw_string(f, mc2 + Vector2(-46.0, 6.0), "TURUN", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 16, Color(0.9, 0.95, 1.0, 0.95))
+		var gc := _gas_center()
+		var g_col := Color(0.2, 0.75, 0.3, 0.55) if gas_held else Color(0.2, 0.75, 0.3, 0.3)
+		draw_circle(gc, MASUK_R + 18.0, g_col)
+		draw_arc(gc, MASUK_R + 18.0, 0.0, TAU, 48, Color(0.7, 1.0, 0.8, 0.65), 3.0)
+		draw_string(f, gc + Vector2(-MASUK_R - 18.0, 8.0), "GAS", HORIZONTAL_ALIGNMENT_CENTER, (MASUK_R + 18.0) * 2.0, 24, Color(0.9, 1.0, 0.9, 0.95))
+		var bc := _brake_center()
+		var b_col := Color(0.9, 0.45, 0.15, 0.55) if brake_held else Color(0.9, 0.45, 0.15, 0.3)
+		draw_circle(bc, MASUK_R, b_col)
+		draw_arc(bc, MASUK_R, 0.0, TAU, 48, Color(1.0, 0.85, 0.7, 0.65), 2.5)
+		draw_string(f, bc + Vector2(-MASUK_R, 7.0), "BRAKE", HORIZONTAL_ALIGNMENT_CENTER, MASUK_R * 2.0, 20, Color(1.0, 0.95, 0.9, 0.95))
+		return
 	# tombol MASUK / TURUN mobil
 	var mc := _masuk_center()
 	var masuk_txt := "TURUN" if (main != null and main.in_car != null) else "MASUK"

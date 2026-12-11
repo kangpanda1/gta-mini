@@ -164,7 +164,7 @@ func _toggle_car() -> void:
 	player.visible = false
 	player.col.disabled = true
 	_play_sfx(sfx_enter, -6.0, 1.0)
-	_show_center("Nyala mesin! joystick atas = gas")
+	_show_center("Nyala mesin! GAS/BRAKE kanan, joystick kiri setir")
 
 
 func _exit_car() -> void:
